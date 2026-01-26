@@ -9,10 +9,29 @@ class Database {
     private $mockData = [];
     private $lastQuery = '';
     private $boundParams = [];
-    
+    private $storageFile;
+
     private function __construct() {
-        // Initialize mock data
-        $this->setupMockData();
+        $this->storageFile = __DIR__ . '/storage/mock_db.json';
+        
+        if (file_exists($this->storageFile)) {
+            $this->mockData = json_decode(file_get_contents($this->storageFile), true);
+        } else {
+            $this->setupMockData();
+            $this->saveToFile();
+        }
+    }
+    
+    private function saveToFile() {
+        // Ensure directory exists
+        if (!is_dir(dirname($this->storageFile))) {
+            mkdir(dirname($this->storageFile), 0755, true);
+        }
+        file_put_contents($this->storageFile, json_encode($this->mockData, JSON_PRETTY_PRINT));
+    }
+    
+    private function saveToSession() {
+        $this->saveToFile();
     }
     
     public static function getInstance() {
@@ -349,6 +368,7 @@ class Database {
         $id = count($this->mockData['tenants']) + 1;
         $newTenant = array_merge(['id' => $id, 'created_at' => date('Y-m-d H:i:s')], $data);
         $this->mockData['tenants'][] = $newTenant;
+        $this->saveToSession();
         return $id;
     }
     
@@ -358,6 +378,34 @@ class Database {
                 foreach ($data as $key => $value) {
                     $tenant[$key] = $value;
                 }
+                $this->saveToSession();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public function adjustTenantBalance($id, $amount, $type) {
+        foreach ($this->mockData['tenants'] as &$tenant) {
+            if ($tenant['id'] == $id) {
+                if ($type === 'add') {
+                    $tenant['balance'] += $amount;
+                } else {
+                    $tenant['balance'] -= $amount;
+                }
+                
+                // Record adjustment in payments table
+                $this->addPayment([
+                    'tenant_id' => $id,
+                    'amount' => ($type === 'subtract' ? -$amount : $amount),
+                    'payment_date' => date('Y-m-d'),
+                    'payment_method' => 'Adjustment',
+                    'reference_number' => 'ADJ-' . time(),
+                    'status' => 'completed',
+                    'notes' => 'Manual balance adjustment'
+                ]);
+                
+                $this->saveToSession();
                 return true;
             }
         }
@@ -391,7 +439,21 @@ class Database {
                 break;
             }
         }
+        $this->saveToSession();
         return $id;
+    }
+    
+    public function updatePayment($id, $data) {
+        foreach ($this->mockData['payments'] as &$payment) {
+            if ($payment['id'] == $id) {
+                foreach ($data as $key => $value) {
+                    $payment[$key] = $value;
+                }
+                $this->saveToSession();
+                return true;
+            }
+        }
+        return false;
     }
     
     public function getCommunications($limit = null, $category = null) {
@@ -405,6 +467,7 @@ class Database {
         $id = count($this->mockData['communications']) + 1;
         $newComm = array_merge(['id' => $id, 'created_at' => date('Y-m-d H:i:s')], $data);
         $this->mockData['communications'][] = $newComm;
+        $this->saveToSession();
         return $id;
     }
     
@@ -412,6 +475,7 @@ class Database {
         foreach ($this->mockData['communications'] as $key => $comm) {
             if ($comm['id'] == $id) {
                 unset($this->mockData['communications'][$key]);
+                $this->saveToSession();
                 return true;
             }
         }
@@ -441,6 +505,7 @@ class Database {
         $id = count($this->mockData['maintenance_requests']) + 1;
         $newRequest = array_merge(['id' => $id, 'created_at' => date('Y-m-d H:i:s'), 'resolved_at' => null, 'admin_notes' => ''], $data);
         $this->mockData['maintenance_requests'][] = $newRequest;
+        $this->saveToSession();
         return $id;
     }
     
@@ -450,6 +515,7 @@ class Database {
                 foreach ($data as $key => $value) {
                     $request[$key] = $value;
                 }
+                $this->saveToSession();
                 return true;
             }
         }
@@ -467,6 +533,7 @@ class Database {
         $id = count($this->mockData['documents']) + 1;
         $newDoc = array_merge(['id' => $id, 'created_at' => date('Y-m-d H:i:s')], $data);
         $this->mockData['documents'][] = $newDoc;
+        $this->saveToSession();
         return $id;
     }
 }

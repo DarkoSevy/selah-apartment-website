@@ -94,19 +94,31 @@ define('META_AUTHOR', 'Selah Apartment');
 // Timezone
 date_default_timezone_set('Africa/Kigali');
 
-// Auto-load database class (using mock for demo)
-require_once INCLUDES_PATH . '/db-mock.php';
+// Database Initialization with Fallback
+try {
+    // Attempt to test the connection before loading the real DB class
+    $test_dsn = "mysql:host=" . DB_HOST . ";dbname=" . DB_NAME . ";charset=" . DB_CHARSET;
+    $test_conn = new PDO($test_dsn, DB_USER, DB_PASS, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 2 // Short timeout for the test
+    ]);
+    
+    // Connection successful, use the real Database class
+    require_once INCLUDES_PATH . '/db.php';
+    define('USING_MOCK_DB', false);
+} catch (PDOException $e) {
+    // Connection failed, fallback to the Mock Database for demo purposes
+    require_once INCLUDES_PATH . '/db-mock.php';
+    define('USING_MOCK_DB', true);
+}
+
 require_once INCLUDES_PATH . '/functions.php';
 
-// Initialize database connection (mock version for quick viewing)
+// Initialize singleton instance
 try {
     $db = Database::getInstance();
 } catch (Exception $e) {
-    if (ini_get('display_errors')) {
-        die("Database connection failed: " . $e->getMessage());
-    } else {
-        die("Database connection failed. Please contact support.");
-    }
+    die("Critical Error: Database system could not be initialized.");
 }
 
 // CSRF Token Generation

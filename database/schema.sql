@@ -6,6 +6,11 @@ CREATE DATABASE IF NOT EXISTS selah_apartment CHARACTER SET utf8mb4 COLLATE utf8
 USE selah_apartment;
 
 -- Drop existing tables (for clean install)
+DROP TABLE IF EXISTS documents;
+DROP TABLE IF EXISTS maintenance_requests;
+DROP TABLE IF EXISTS communications;
+DROP TABLE IF EXISTS payments;
+DROP TABLE IF EXISTS tenants;
 DROP TABLE IF EXISTS inquiries;
 DROP TABLE IF EXISTS bookings;
 DROP TABLE IF EXISTS apartment_images;
@@ -120,10 +125,96 @@ CREATE TABLE bookings (
     ip_address VARCHAR(45),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+-- tenants table
+CREATE TABLE tenants (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(100) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    first_name VARCHAR(50) NOT NULL,
+    last_name VARCHAR(50) NOT NULL,
+    phone VARCHAR(20),
+    apartment_id INT,
+    unit_number VARCHAR(20),
+    lease_start DATE,
+    lease_end DATE,
+    security_deposit DECIMAL(12, 2) DEFAULT 0,
+    monthly_rent DECIMAL(12, 2) DEFAULT 0,
+    balance DECIMAL(12, 2) DEFAULT 0,
+    status ENUM('active', 'inactive', 'pending') DEFAULT 'active',
+    last_login DATETIME,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (apartment_id) REFERENCES apartments(id) ON DELETE SET NULL,
-    INDEX idx_status (status),
-    INDEX idx_dates (check_in, check_out),
-    INDEX idx_apartment (apartment_id)
+    INDEX idx_tenant_email (email),
+    INDEX idx_tenant_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- payments table
+CREATE TABLE payments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    tenant_id INT NOT NULL,
+    amount DECIMAL(12, 2) NOT NULL,
+    payment_date DATE NOT NULL,
+    payment_method VARCHAR(50) NOT NULL,
+    reference_number VARCHAR(100),
+    proof_of_payment VARCHAR(255) COMMENT 'Path to uploaded proof file',
+    status ENUM('pending', 'completed', 'failed', 'reversed') DEFAULT 'completed',
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+    INDEX idx_payment_tenant (tenant_id),
+    INDEX idx_payment_date (payment_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- communications table
+CREATE TABLE communications (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    title_en VARCHAR(200),
+    title_rw VARCHAR(200),
+    title_fr VARCHAR(200),
+    message TEXT NOT NULL,
+    message_en TEXT,
+    message_rw TEXT,
+    message_fr TEXT,
+    category ENUM('general', 'maintenance', 'billing', 'emergency') DEFAULT 'general',
+    target_tenants VARCHAR(50) DEFAULT 'all' COMMENT 'all, or specific apartment_id/tenant_id',
+    is_urgent TINYINT(1) DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_comm_category (category)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- maintenance_requests table
+CREATE TABLE maintenance_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    tenant_id INT NOT NULL,
+    apartment_id INT,
+    unit_number VARCHAR(20),
+    issue_type VARCHAR(50) NOT NULL,
+    description TEXT NOT NULL,
+    status ENUM('pending', 'in-progress', 'completed', 'cancelled') DEFAULT 'pending',
+    priority ENUM('low', 'medium', 'high', 'emergency') DEFAULT 'medium',
+    admin_notes TEXT,
+    resolved_at DATETIME,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+    INDEX idx_m_tenant (tenant_id),
+    INDEX idx_m_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- documents table
+CREATE TABLE documents (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    tenant_id INT NOT NULL,
+    title VARCHAR(150) NOT NULL,
+    description TEXT,
+    type VARCHAR(50) COMMENT 'lease, receipt, notice, etc',
+    file_name VARCHAR(255) NOT NULL,
+    file_size INT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+    INDEX idx_doc_tenant (tenant_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Settings table
@@ -275,6 +366,21 @@ BEGIN
 END //
 DELIMITER ;
 
+-- Insert sample tenants
+INSERT INTO tenants (email, password_hash, first_name, last_name, phone, apartment_id, unit_number, lease_start, lease_end, security_deposit, monthly_rent, balance, status) VALUES
+('john.doe@email.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'John', 'Doe', '+250788123456', 1, '101', '2024-01-01', '2025-01-01', 800000.00, 800000.00, 0, 'active'),
+('jane.smith@email.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Jane', 'Smith', '+250788234567', 2, '203', '2024-02-01', '2025-02-01', 1200000.00, 1200000.00, 0, 'active');
+
+-- Insert sample payments
+INSERT INTO payments (tenant_id, amount, payment_date, payment_method, reference_number, status, notes) VALUES
+(1, 800000.00, '2024-01-05', 'Bank Transfer', 'TRX001234', 'completed', 'January rent'),
+(1, 800000.00, '2024-02-03', 'Mobile Money', 'MTN789456', 'completed', 'February rent'),
+(2, 1200000.00, '2024-02-01', 'Bank Transfer', 'TRX005678', 'completed', 'February rent'),
+(2, 1200000.00, '2024-03-01', 'Mobile Money', 'AIRTL123456', 'completed', 'March rent');
+
+-- Insert sample communications
+INSERT INTO communications (title, title_en, title_rw, title_fr, message, message_en, message_rw, message_fr, category, target_tenants, is_urgent) VALUES
+('Water Maintenance', 'Water Maintenance Scheduled', 'Gahunda yo Gusana Amazi', 'Entretien de l\'Eau Programmé', 'Water shutdown Jan 25, 9AM-2PM', 'Water will be shut off on January 25th from 9 AM to 2 PM for maintenance.', 'Amazi azahagarikwa ku wa 25 Mutarama kuva saa 3 kugeza saa 8 kubera gusana.', 'L\'eau sera coupée le 25 janvier de 9h à 14h pour maintenance.', 'maintenance', 'all', 1);
+
 -- Database setup complete
 SELECT 'Database schema created successfully!' as Status;
-SELECT CONCAT('Admin username: admin, Password: ChangeMe123! - CHANGE THIS IMMEDIATELY!') as Important;

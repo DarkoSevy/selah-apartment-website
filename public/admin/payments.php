@@ -1,7 +1,6 @@
 <?php
 require_once __DIR__ . '/../../includes/config.php';
 require_once __DIR__ . '/../../includes/auth.php';
-require_once __DIR__ . '/../../includes/db-mock.php';
 
 $auth = new Auth();
 $auth->requireAdminLogin();
@@ -113,7 +112,7 @@ $payments = $db->getAllPayments();
                 <h2>All Payments</h2>
                 <table>
                     <thead>
-                        <tr><th>Date</th><th>Tenant</th><th>Amount</th><th>Method</th><th>Reference</th></tr>
+                        <tr><th>Date</th><th>Tenant</th><th>Amount</th><th>Method</th><th>Reference</th><th>Proof</th></tr>
                     </thead>
                     <tbody>
                         <?php foreach ($payments as $p): 
@@ -125,6 +124,15 @@ $payments = $db->getAllPayments();
                                 <td><strong><?php echo number_format($p['amount']); ?> RWF</strong></td>
                                 <td><?php echo $p['payment_method']; ?></td>
                                 <td><?php echo $p['reference_number']; ?></td>
+                                <td>
+                                    <?php if (!empty($p['proof_of_payment'])): ?>
+                                        <a href="<?php echo $p['proof_of_payment']; ?>" target="_blank" class="btn" style="padding: 4px 10px; font-size: 12px; background: #27ae60;">
+                                            <i class="fas fa-file-invoice"></i> View Proof
+                                        </a>
+                                    <?php else: ?>
+                                        <span style="color: #999; font-size: 12px;">No proof</span>
+                                    <?php endif; ?>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>

@@ -7,7 +7,10 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-require_once __DIR__ . '/db-mock.php';
+// Ensure config is loaded for database initialization
+if (!defined('SITE_NAME')) {
+    require_once __DIR__ . '/config.php';
+}
 
 class Auth {
     private $db;

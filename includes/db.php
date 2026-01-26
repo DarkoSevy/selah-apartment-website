@@ -279,7 +279,153 @@ class Database {
     /**
      * Prevent unserialization
      */
+    /**
+     * Prevent unserialization
+     */
     public function __wakeup() {
         throw new Exception("Cannot unserialize singleton");
+    }
+
+    // ===== TENANT PORTAL METHODS =====
+    public function getTenantByEmail($email) {
+        $this->prepare("SELECT * FROM tenants WHERE email = :email");
+        $this->bind(":email", $email);
+        return $this->fetch();
+    }
+    
+    public function getTenantById($id) {
+        $this->prepare("SELECT * FROM tenants WHERE id = :id");
+        $this->bind(":id", $id);
+        return $this->fetch();
+    }
+    
+    public function getAllTenants() {
+        return $this->select("tenants", "*", [], "last_name, first_name");
+    }
+    
+    public function addTenant($data) {
+        return $this->insert("tenants", $data);
+    }
+    
+    public function updateTenant($id, $data) {
+        return $this->update("tenants", $data, ['id' => $id]);
+    }
+
+    public function adjustTenantBalance($id, $amount, $type) {
+        $tenant = $this->getTenantById($id);
+        if (!$tenant) return false;
+
+        $newBalance = ($type === 'add') ? $tenant['balance'] + $amount : $tenant['balance'] - $amount;
+        
+        $this->beginTransaction();
+        try {
+            $this->updateTenant($id, ['balance' => $newBalance]);
+            
+            // Record adjustment in payments table
+            $this->insert("payments", [
+                'tenant_id' => $id,
+                'amount' => ($type === 'subtract' ? -$amount : $amount),
+                'payment_date' => date('Y-m-d'),
+                'payment_method' => 'Adjustment',
+                'reference_number' => 'ADJ-' . time(),
+                'status' => 'completed',
+                'notes' => 'Manual balance adjustment'
+            ]);
+            
+            $this->commit();
+            return true;
+        } catch (Exception $e) {
+            $this->rollback();
+            throw $e;
+        }
+    }
+    
+    public function updatePayment($id, $data) {
+        return $this->update("payments", $data, ['id' => $id]);
+    }
+    
+    public function getAdminByEmail($email) {
+        $this->prepare("SELECT * FROM admin_users WHERE email = :email");
+        $this->bind(":email", $email);
+        return $this->fetch();
+    }
+    
+    public function getPaymentsByTenant($tenantId, $limit = null) {
+        $sql = "SELECT * FROM payments WHERE tenant_id = :tenant_id ORDER BY payment_date DESC";
+        if ($limit) $sql .= " LIMIT " . (int)$limit;
+        
+        $this->prepare($sql);
+        $this->bind(":tenant_id", $tenantId);
+        return $this->fetchAll();
+    }
+    
+    public function getAllPayments() {
+        return $this->select("payments", "*", [], "payment_date DESC");
+    }
+    
+    public function addPayment($data) {
+        $this->beginTransaction();
+        try {
+            $id = $this->insert("payments", $data);
+            
+            // Update tenant balance
+            $tenant = $this->getTenantById($data['tenant_id']);
+            if ($tenant) {
+                $newBalance = $tenant['balance'] + $data['amount'];
+                $this->updateTenant($data['tenant_id'], ['balance' => $newBalance]);
+            }
+            
+            $this->commit();
+            return $id;
+        } catch (Exception $e) {
+            $this->rollback();
+            throw $e;
+        }
+    }
+    
+    public function getCommunications($limit = null, $category = null) {
+        $sql = "SELECT * FROM communications";
+        $where = [];
+        if ($category) $where = ['category' => $category];
+        
+        return $this->select("communications", "*", $where, "created_at DESC", $limit);
+    }
+    
+    public function addCommunication($data) {
+        return $this->insert("communications", $data);
+    }
+    
+    public function deleteCommunication($id) {
+        return $this->delete("communications", ['id' => $id]);
+    }
+    
+    public function getMaintenanceRequestsByTenant($tenantId) {
+        return $this->select("maintenance_requests", "*", ['tenant_id' => $tenantId], "created_at DESC");
+    }
+    
+    public function getAllMaintenanceRequests() {
+        return $this->select("maintenance_requests", "*", [], "created_at DESC");
+    }
+    
+    public function getMaintenanceRequestById($id) {
+        $this->prepare("SELECT * FROM maintenance_requests WHERE id = :id");
+        $this->bind(":id", $id);
+        return $this->fetch();
+    }
+    
+    public function addMaintenanceRequest($data) {
+        return $this->insert("maintenance_requests", $data);
+    }
+    
+    public function updateMaintenanceRequest($id, $data) {
+        return $this->update("maintenance_requests", $data, ['id' => $id]);
+    }
+    
+    public function getDocumentsByTenant($tenantId) {
+        return $this->select("documents", "*", ['tenant_id' => $tenantId], "created_at DESC");
+    }
+    
+    public function addDocument($data) {
+        return $this->insert("documents", $data);
     }
 }
